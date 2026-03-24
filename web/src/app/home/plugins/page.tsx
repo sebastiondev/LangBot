@@ -68,6 +68,8 @@ interface GithubRelease {
   published_at: string;
   prerelease: boolean;
   draft: boolean;
+  source_type?: 'release' | 'tag' | 'branch';
+  archive_url?: string;
 }
 
 interface GithubAsset {
@@ -250,6 +252,9 @@ function PluginListView() {
         githubOwner,
         githubRepo,
         release.id,
+        release.tag_name,
+        release.source_type,
+        release.archive_url,
       );
       setGithubAssets(result.assets);
 
