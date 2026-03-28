@@ -5,6 +5,7 @@ const enUS = {
     installedPlugins: 'Installed Plugins',
     pluginMarket: 'Marketplace',
     mcpServers: 'MCP Servers',
+    quickStart: 'Quick Start',
   },
   common: {
     login: 'Login',
@@ -29,6 +30,7 @@ const enUS = {
     language: 'Language',
     helpDocs: 'Get Help',
     featureRequest: 'Feature Request',
+    starOnGitHub: 'Star on GitHub',
     create: 'Create',
     edit: 'Edit',
     delete: 'Delete',
@@ -145,6 +147,7 @@ const enUS = {
     none: 'None',
     more: 'More ({{count}})',
     less: 'Less',
+    noItems: 'No items',
   },
   notFound: {
     title: 'Page not found',
@@ -294,6 +297,17 @@ const enUS = {
     log: 'Log',
     configuration: 'Configuration',
     logs: 'Logs',
+    basicInfo: 'Basic Information',
+    basicInfoDescription: 'Set the bot name and description',
+    routingConnection: 'Routing & Connection',
+    routingConnectionDescription:
+      'Bind the pipeline that processes messages for this bot',
+    adapterConfigDescription: 'Configure the selected platform adapter',
+    dangerZone: 'Danger Zone',
+    dangerZoneDescription: 'Irreversible and destructive actions',
+    deleteBotAction: 'Delete this bot',
+    deleteBotHint:
+      'Once deleted, all associated configuration will be permanently removed.',
     webhookUrl: 'Webhook Callback URL',
     webhookUrlCopied: 'Webhook URL copied',
     webhookUrlHint:
@@ -308,6 +322,7 @@ const enUS = {
     viewDetails: 'Details',
     collapse: 'Collapse',
     imagesAttached: 'image(s) attached',
+    noLogs: 'No logs yet',
     sessionMonitor: {
       title: 'Sessions',
       sessions: 'Sessions',
@@ -463,6 +478,7 @@ const enUS = {
     assetSize: 'Size: {{size}}',
     confirmInstall: 'Confirm Install',
     installFromGithubDesc: 'Install plugin from GitHub Release',
+    goToMarketplace: 'Go to Marketplace',
   },
   market: {
     searchPlaceholder: 'Search plugins...',
@@ -600,6 +616,13 @@ const enUS = {
     sseTimeoutNonNegative: 'SSE timeout cannot be negative',
     updateSuccess: 'Updated successfully',
     updateFailed: 'Update failed: ',
+    selectFromSidebar: 'Select an MCP server from the sidebar',
+    dangerZone: 'Danger Zone',
+    dangerZoneDescription:
+      'Irreversible and destructive actions for this MCP server.',
+    deleteMCPAction: 'Delete this MCP server',
+    deleteMCPHint:
+      'Once deleted, this MCP server configuration cannot be recovered.',
   },
   pipelines: {
     title: 'Pipelines',
@@ -621,7 +644,8 @@ const enUS = {
     earliestCreated: 'Earliest Created',
     recentlyEdited: 'Recently Edited',
     earliestEdited: 'Earliest Edited',
-    basicInfo: 'Basic',
+    basicInfo: 'Basic Information',
+    basicInfoDescription: 'Set the pipeline name, icon and description',
     aiCapabilities: 'AI',
     triggerConditions: 'Trigger',
     safetyControls: 'Safety',
@@ -642,6 +666,14 @@ const enUS = {
     copyConfirmation:
       'Are you sure you want to copy this pipeline? This will create a new pipeline with all configurations.',
     unsavedChanges: 'You have unsaved changes',
+    dangerZone: 'Danger Zone',
+    dangerZoneDescription: 'Irreversible and destructive actions',
+    deletePipelineAction: 'Delete this pipeline',
+    deletePipelineHint:
+      'Once deleted, bots bound to this pipeline will stop working.',
+    copyPipelineAction: 'Copy this pipeline',
+    copyPipelineHint:
+      'Create a new pipeline with all configurations duplicated.',
     extensions: {
       title: 'Extensions',
       loadError: 'Failed to load plugins',
@@ -797,9 +829,20 @@ const enUS = {
     builtInEngine: 'Built-in Engine',
     cannotChangeKnowledgeEngine:
       'Knowledge engine cannot be changed after creation',
+    basicInfo: 'Basic Information',
+    basicInfoDescription: 'Set the knowledge base name, icon and description',
     engineSettings: 'Engine Settings',
+    engineSettingsDescription:
+      'Configuration for the selected knowledge engine',
     engineSettingsReadonly: 'read-only in edit mode',
     retrievalSettings: 'Retrieval Settings',
+    retrievalSettingsDescription:
+      'Configure how documents are retrieved from this knowledge base',
+    dangerZone: 'Danger Zone',
+    dangerZoneDescription: 'Irreversible and destructive actions',
+    deleteKbAction: 'Delete this knowledge base',
+    deleteKbHint:
+      'Once deleted, all documents and data in this knowledge base will be permanently removed.',
     noEnginesAvailable: 'No knowledge base engines available',
     installEngineHint: 'Please install a "Knowledge Engine" plugin first',
     createKnowledgeBaseFailed: 'Failed to create knowledge base: ',
@@ -1142,6 +1185,68 @@ const enUS = {
     installing: 'Installing skill...',
     loading: 'Loading...',
     previewLoadError: 'Failed to load preview',
+  },
+  wizard: {
+    sidebarDescription: 'Create a bot with guided steps',
+    loading: 'Loading wizard...',
+    loadError: 'Failed to load wizard data',
+    skip: 'Skip',
+    skipConfirmMessage:
+      'You can re-enter the Quick Start wizard from the sidebar later, or create a bot manually.',
+    skipConfirmOk: 'OK',
+    prev: 'Previous',
+    next: 'Next',
+    finish: 'Create & Deploy',
+    confirmCreateBot: 'Confirm, Create Bot',
+    createSuccess: 'Pipeline created and linked to bot successfully!',
+    botCreateSuccess: 'Bot created successfully!',
+    botSaveSuccess: 'Bot configuration saved and enabled!',
+    createError: 'Failed to create resources',
+    spaceAuthError: 'Failed to initiate Space authorization',
+    step: {
+      platform: 'Platform',
+      botConfig: 'Bot Setup',
+      aiEngine: 'AI Engine',
+      done: 'Done',
+    },
+    platform: {
+      title: 'Select a Platform',
+      description: 'Choose the messaging platform your bot will connect to.',
+    },
+    botConfig: {
+      title: 'Configure Your Bot',
+      description: 'Set up your bot and verify it works before continuing.',
+      saveBot: 'Save & Enable Bot',
+      resaveBot: 'Re-save Configuration',
+      botSaved:
+        'Bot configuration saved and enabled. Check the logs to verify the connection.',
+      logsTitle: 'Bot Logs',
+      logsDescription:
+        'Monitor bot activity to verify the platform connection is working.',
+    },
+    aiEngine: {
+      title: 'Select an AI Engine',
+      description:
+        "Choose the AI engine that will power your bot's intelligence.",
+    },
+    spaceBanner: {
+      message:
+        'Connect to LangBot Space for free trial model credits and zero-config instant setup!',
+      action: 'Authorize with Space',
+    },
+    config: {
+      botInfo: 'Bot Information',
+      botNamePlaceholder: 'Enter bot name',
+      botDescPlaceholder: 'Enter bot description (optional)',
+      platformConfig: '{{platform}} Configuration',
+      aiConfig: '{{engine}} Configuration',
+    },
+    done: {
+      title: 'All Set!',
+      description:
+        'Your bot has been created and connected to the AI pipeline. You can now manage it from the workbench.',
+      backToWorkbench: 'Back to Workbench',
+    },
   },
 };
 

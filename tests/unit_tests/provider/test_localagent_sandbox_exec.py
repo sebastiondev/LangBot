@@ -184,8 +184,6 @@ def make_skill_manager():
         get_skill_by_name=Mock(side_effect=lambda name: skill_data if name == 'demo' else None),
         remove_activation_marker=Mock(side_effect=lambda content: (content or '').replace('[ACTIVATE_SKILL: demo]\n', '')),
     )
-
-
 def make_query() -> pipeline_query.Query:
     adapter = AsyncMock()
     adapter.is_stream_output_supported = AsyncMock(return_value=False)

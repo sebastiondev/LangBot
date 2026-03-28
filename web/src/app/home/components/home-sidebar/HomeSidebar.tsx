@@ -18,11 +18,15 @@ import {
   LogOut,
   KeyRound,
   Settings,
+  Star,
   Ellipsis,
   ArrowUp,
   ExternalLink,
   Trash,
   Bug,
+  Upload,
+  Store,
+  Github,
 } from 'lucide-react';
 import { useTheme } from 'next-themes';
 
@@ -77,6 +81,17 @@ import {
   CollapsibleTrigger,
 } from '@/components/ui/collapsible';
 import { ChevronRight, Plus } from 'lucide-react';
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from '@/components/ui/tooltip';
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from '@/components/ui/popover';
+import { cn } from '@/lib/utils';
 import { useSidebarData, SidebarEntityItem } from './SidebarDataContext';
 
 // Compare two version strings, returns true if v1 > v2
@@ -104,6 +119,7 @@ const ENTITY_CATEGORY_IDS = [
   'pipelines',
   'knowledge',
   'plugins',
+  'mcp',
 ] as const;
 type EntityCategoryId = (typeof ENTITY_CATEGORY_IDS)[number];
 
@@ -113,6 +129,7 @@ const DETAIL_PAGE_CATEGORIES: EntityCategoryId[] = [
   'pipelines',
   'knowledge',
   'plugins',
+  'mcp',
 ];
 
 // Categories that support creating new entities from the sidebar
@@ -120,6 +137,8 @@ const CREATABLE_CATEGORIES: EntityCategoryId[] = [
   'bots',
   'pipelines',
   'knowledge',
+  'mcp',
+  'plugins',
 ];
 
 // Categories where clicking the parent only toggles collapse (no list page)
@@ -127,14 +146,8 @@ const COLLAPSIBLE_ONLY_CATEGORIES: EntityCategoryId[] = [
   'bots',
   'pipelines',
   'knowledge',
+  'mcp',
 ];
-
-// Map creatable category IDs to their i18n "create" keys
-const CREATE_I18N_KEYS: Partial<Record<EntityCategoryId, string>> = {
-  bots: 'bots.createBot',
-  pipelines: 'pipelines.createPipeline',
-  knowledge: 'knowledge.createKnowledgeBase',
-};
 
 function isEntityCategory(id: string): id is EntityCategoryId {
   return (ENTITY_CATEGORY_IDS as readonly string[]).includes(id);
@@ -143,12 +156,13 @@ function isEntityCategory(id: string): id is EntityCategoryId {
 // Map sidebar config IDs to SidebarDataContext keys
 const ENTITY_KEY_MAP: Record<
   EntityCategoryId,
-  'bots' | 'pipelines' | 'knowledgeBases' | 'plugins'
+  'bots' | 'pipelines' | 'knowledgeBases' | 'plugins' | 'mcpServers'
 > = {
   bots: 'bots',
   pipelines: 'pipelines',
   knowledge: 'knowledgeBases',
   plugins: 'plugins',
+  mcp: 'mcpServers',
 };
 
 // Route prefix map for entity detail pages
@@ -157,6 +171,7 @@ const ENTITY_ROUTE_MAP: Record<EntityCategoryId, string> = {
   pipelines: '/home/pipelines',
   knowledge: '/home/knowledge',
   plugins: '/home/plugins',
+  mcp: '/home/mcp',
 };
 
 // localStorage key for collapsible section open/closed state
@@ -193,6 +208,21 @@ function sortByRecent(items: SidebarEntityItem[]): SidebarEntityItem[] {
   });
 }
 
+// MCP status dot color: disabled → gray, error → red, connecting → yellow, connected → green
+function mcpStatusColor(item: SidebarEntityItem): string {
+  if (item.enabled === false) return 'bg-muted-foreground/40';
+  switch (item.runtimeStatus) {
+    case 'connected':
+      return 'bg-green-500';
+    case 'connecting':
+      return 'bg-yellow-500';
+    case 'error':
+      return 'bg-red-500';
+    default:
+      return 'bg-muted-foreground/40';
+  }
+}
+
 // Plugin operation type enum
 enum PluginOperationType {
   DELETE = 'DELETE',
@@ -217,11 +247,15 @@ function NavItems({
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const sidebarData = useSidebarData();
+  const { setPendingPluginInstallAction } = sidebarData;
+  const { state: sidebarState, isMobile } = useSidebar();
   const { t } = useTranslation();
   // Track which entity categories have their full list expanded
   const [expandedLists, setExpandedLists] = useState<Record<string, boolean>>(
     {},
   );
+  // Track popover open state for collapsed sidebar entity categories
+  const [popoverOpen, setPopoverOpen] = useState<Record<string, boolean>>({});
 
   // Plugin operation state
   const [showPluginOpModal, setShowPluginOpModal] = useState(false);
@@ -316,6 +350,8 @@ function NavItems({
         const canCreate = CREATABLE_CATEGORIES.includes(config.id);
         const isCollapseOnly = COLLAPSIBLE_ONLY_CATEGORIES.includes(config.id);
         const isPlugin = config.id === 'plugins';
+        const isBot = config.id === 'bots';
+        const isMCP = config.id === 'mcp';
         const isActive =
           selectedChild?.id === config.id ||
           pathname === routePrefix ||
@@ -324,6 +360,335 @@ function NavItems({
         // Use stored open state if available, otherwise default to active state
         const isOpen = sectionOpenState[config.id] ?? isActive;
 
+        // When sidebar is collapsed on desktop and category is collapse-only,
+        // show a popover flyout instead of the hidden collapsible sub-items
+        const isCollapsed = sidebarState === 'collapsed' && !isMobile;
+        const showPopover = isCollapsed && isCollapseOnly;
+
+        // Shared entity list renderer used by both popover and collapsible
+        const renderEntityList = (inPopover: boolean) => {
+          const sortedItems = sortByRecent(items);
+          const isExpanded = expandedLists[config.id] ?? false;
+          const maxItems = inPopover ? 10 : MAX_VISIBLE_ITEMS;
+          const visibleItems =
+            sortedItems.length > maxItems && !isExpanded
+              ? sortedItems.slice(0, maxItems)
+              : sortedItems;
+          const hiddenCount = sortedItems.length - maxItems;
+
+          if (sortedItems.length === 0) {
+            return (
+              <div
+                className={cn(
+                  'text-muted-foreground text-xs',
+                  inPopover ? 'px-2 py-3 text-center' : 'px-2 py-1.5',
+                )}
+              >
+                {t('common.noItems')}
+              </div>
+            );
+          }
+
+          return (
+            <>
+              {visibleItems.map((item) => {
+                const itemRoute = hasDetailPages
+                  ? `${routePrefix}?id=${encodeURIComponent(item.id)}`
+                  : routePrefix;
+                const isItemActive =
+                  hasDetailPages &&
+                  pathname === routePrefix &&
+                  searchParams.get('id') === item.id;
+
+                if (inPopover) {
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      className={cn(
+                        'flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-sm text-left',
+                        'hover:bg-accent hover:text-accent-foreground transition-colors',
+                        isItemActive &&
+                          'bg-accent text-accent-foreground font-medium',
+                      )}
+                      onClick={() => {
+                        router.push(itemRoute);
+                        setPopoverOpen((prev) => ({
+                          ...prev,
+                          [config.id]: false,
+                        }));
+                      }}
+                    >
+                      {item.emoji ? (
+                        <span className="text-sm shrink-0">{item.emoji}</span>
+                      ) : item.iconURL ? (
+                        <span className="relative shrink-0">
+                          <img
+                            src={item.iconURL}
+                            alt=""
+                            className="size-4 rounded"
+                          />
+                          {(isBot || isMCP) && (
+                            <span
+                              className={cn(
+                                'absolute -bottom-0.5 -right-0.5 size-2 rounded-full border-2 border-popover',
+                                isMCP
+                                  ? mcpStatusColor(item)
+                                  : item.enabled === false
+                                    ? 'bg-muted-foreground/40'
+                                    : 'bg-green-500',
+                              )}
+                            />
+                          )}
+                        </span>
+                      ) : isMCP ? (
+                        <span
+                          className={cn(
+                            'size-2 shrink-0 rounded-full',
+                            mcpStatusColor(item),
+                          )}
+                        />
+                      ) : null}
+                      <span className="truncate">{item.name}</span>
+                    </button>
+                  );
+                }
+
+                // Normal sidebar sub-item rendering
+                return (
+                  <SidebarMenuSubItem
+                    key={item.id}
+                    className={isPlugin ? 'group/plugin-item relative' : ''}
+                  >
+                    <Tooltip delayDuration={500}>
+                      <TooltipTrigger asChild>
+                        <SidebarMenuSubButton asChild isActive={isItemActive}>
+                          <a
+                            href={itemRoute}
+                            className={cn(
+                              isPlugin && !item.debug ? 'pr-6' : '',
+                            )}
+                            onClick={(e) => {
+                              e.preventDefault();
+                              router.push(itemRoute);
+                            }}
+                          >
+                            {item.emoji ? (
+                              <span className="text-sm shrink-0">
+                                {item.emoji}
+                              </span>
+                            ) : item.iconURL ? (
+                              <span className="relative shrink-0">
+                                <img
+                                  src={item.iconURL}
+                                  alt=""
+                                  className="size-4 rounded"
+                                />
+                                {(isBot || isMCP) && (
+                                  <span
+                                    className={cn(
+                                      'absolute -bottom-0.5 -right-0.5 size-2 rounded-full border-2 border-sidebar',
+                                      isMCP
+                                        ? mcpStatusColor(item)
+                                        : item.enabled === false
+                                          ? 'bg-muted-foreground/40'
+                                          : 'bg-green-500',
+                                    )}
+                                  />
+                                )}
+                              </span>
+                            ) : isMCP ? (
+                              <span
+                                className={cn(
+                                  'size-2 shrink-0 rounded-full',
+                                  mcpStatusColor(item),
+                                )}
+                              />
+                            ) : null}
+                            <span className="truncate">{item.name}</span>
+                            {item.debug && (
+                              <Bug className="size-3.5 shrink-0 text-orange-400" />
+                            )}
+                          </a>
+                        </SidebarMenuSubButton>
+                      </TooltipTrigger>
+                      {item.description && (
+                        <TooltipContent
+                          side="right"
+                          align="center"
+                          className="max-w-64"
+                        >
+                          {item.description.length > 80
+                            ? item.description.slice(0, 80) + '…'
+                            : item.description}
+                        </TooltipContent>
+                      )}
+                    </Tooltip>
+                    {/* Plugin context menu - shown on hover (not for debug plugins) */}
+                    {isPlugin && !item.debug && (
+                      <PluginItemMenu
+                        item={item}
+                        onUpdate={() => handlePluginUpdate(item)}
+                        onDelete={() => handlePluginDelete(item)}
+                      />
+                    )}
+                  </SidebarMenuSubItem>
+                );
+              })}
+              {/* Show more / less toggle when items exceed limit */}
+              {sortedItems.length > maxItems && !inPopover && (
+                <SidebarMenuSubItem>
+                  <SidebarMenuSubButton
+                    asChild
+                    className="text-muted-foreground"
+                  >
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setExpandedLists((prev) => ({
+                          ...prev,
+                          [config.id]: !isExpanded,
+                        }))
+                      }
+                    >
+                      <span className="text-xs">
+                        {isExpanded
+                          ? t('common.less')
+                          : t('common.more', { count: hiddenCount })}
+                      </span>
+                    </button>
+                  </SidebarMenuSubButton>
+                </SidebarMenuSubItem>
+              )}
+              {hiddenCount > 0 && inPopover && !isExpanded && (
+                <button
+                  type="button"
+                  className="flex w-full items-center justify-center rounded-md px-2 py-1 text-xs text-muted-foreground hover:bg-accent transition-colors"
+                  onClick={() =>
+                    setExpandedLists((prev) => ({
+                      ...prev,
+                      [config.id]: true,
+                    }))
+                  }
+                >
+                  {t('common.more', { count: hiddenCount })}
+                </button>
+              )}
+            </>
+          );
+        };
+
+        // Popover flyout for collapsed sidebar
+        if (showPopover) {
+          return (
+            <SidebarMenuItem key={config.id}>
+              <Popover
+                open={popoverOpen[config.id] ?? false}
+                onOpenChange={(open) =>
+                  setPopoverOpen((prev) => ({ ...prev, [config.id]: open }))
+                }
+              >
+                <PopoverTrigger asChild>
+                  <SidebarMenuButton
+                    isActive={isActive}
+                    tooltip={config.name}
+                    className="group/category-header"
+                  >
+                    {config.icon}
+                    <span>{config.name}</span>
+                  </SidebarMenuButton>
+                </PopoverTrigger>
+                <PopoverContent
+                  side="right"
+                  align="start"
+                  sideOffset={8}
+                  className="w-56 p-2"
+                >
+                  <div className="flex items-center justify-between mb-1 px-2">
+                    <span className="text-sm font-medium">{config.name}</span>
+                    {canCreate &&
+                      (isPlugin ? (
+                        <DropdownMenu>
+                          <DropdownMenuTrigger asChild>
+                            <button
+                              type="button"
+                              className="p-1 rounded-sm text-muted-foreground hover:bg-accent hover:text-accent-foreground transition-colors"
+                            >
+                              <Plus className="size-3.5" />
+                            </button>
+                          </DropdownMenuTrigger>
+                          <DropdownMenuContent align="end">
+                            {systemInfo.enable_marketplace && (
+                              <DropdownMenuItem
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  router.push('/home/market');
+                                  setPopoverOpen((prev) => ({
+                                    ...prev,
+                                    [config.id]: false,
+                                  }));
+                                }}
+                              >
+                                <Store className="size-4" />
+                                {t('plugins.goToMarketplace')}
+                              </DropdownMenuItem>
+                            )}
+                            <DropdownMenuItem
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setPendingPluginInstallAction('local');
+                                router.push('/home/plugins');
+                                setPopoverOpen((prev) => ({
+                                  ...prev,
+                                  [config.id]: false,
+                                }));
+                              }}
+                            >
+                              <Upload className="size-4" />
+                              {t('plugins.uploadLocal')}
+                            </DropdownMenuItem>
+                            <DropdownMenuItem
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setPendingPluginInstallAction('github');
+                                router.push('/home/plugins');
+                                setPopoverOpen((prev) => ({
+                                  ...prev,
+                                  [config.id]: false,
+                                }));
+                              }}
+                            >
+                              <Github className="size-4" />
+                              {t('plugins.installFromGithub')}
+                            </DropdownMenuItem>
+                          </DropdownMenuContent>
+                        </DropdownMenu>
+                      ) : (
+                        <button
+                          type="button"
+                          className="p-1 rounded-sm text-muted-foreground hover:bg-accent hover:text-accent-foreground transition-colors"
+                          onClick={() => {
+                            router.push(`${routePrefix}?id=new`);
+                            setPopoverOpen((prev) => ({
+                              ...prev,
+                              [config.id]: false,
+                            }));
+                          }}
+                        >
+                          <Plus className="size-3.5" />
+                        </button>
+                      ))}
+                  </div>
+                  <div className="flex flex-col gap-0.5 max-h-80 overflow-y-auto">
+                    {renderEntityList(true)}
+                  </div>
+                </PopoverContent>
+              </Popover>
+            </SidebarMenuItem>
+          );
+        }
+
+        // Normal expanded sidebar with collapsible sub-items
         return (
           <Collapsible
             key={config.id}
@@ -334,7 +699,7 @@ function NavItems({
           >
             <SidebarMenuItem>
               <SidebarMenuButton
-                isActive={isActive}
+                isActive={false}
                 onClick={() => {
                   if (isCollapseOnly) {
                     onSectionToggle(config.id, !isOpen);
@@ -343,142 +708,82 @@ function NavItems({
                   }
                 }}
                 tooltip={config.name}
+                className="group/category-header"
               >
                 {config.icon}
                 <span>{config.name}</span>
-                <CollapsibleTrigger asChild>
-                  <button
-                    type="button"
-                    className="ml-auto p-1 -mr-1 rounded-sm hover:bg-sidebar-accent"
-                    onClick={(e) => e.stopPropagation()}
-                  >
-                    <ChevronRight className="size-4 transition-transform duration-200 group-data-[state=open]/collapsible:rotate-90" />
-                  </button>
-                </CollapsibleTrigger>
+                <div className="ml-auto flex items-center gap-0.5 -mr-1">
+                  {canCreate &&
+                    (isPlugin ? (
+                      <DropdownMenu>
+                        <DropdownMenuTrigger asChild>
+                          <button
+                            type="button"
+                            className="p-1 rounded-sm text-sidebar-foreground/70 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground opacity-0 group-hover/category-header:opacity-100 transition-all"
+                            onClick={(e) => e.stopPropagation()}
+                          >
+                            <Plus className="size-3.5" />
+                          </button>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="end">
+                          {systemInfo.enable_marketplace && (
+                            <DropdownMenuItem
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                router.push('/home/market');
+                              }}
+                            >
+                              <Store className="size-4" />
+                              {t('plugins.goToMarketplace')}
+                            </DropdownMenuItem>
+                          )}
+                          <DropdownMenuItem
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setPendingPluginInstallAction('local');
+                              router.push('/home/plugins');
+                            }}
+                          >
+                            <Upload className="size-4" />
+                            {t('plugins.uploadLocal')}
+                          </DropdownMenuItem>
+                          <DropdownMenuItem
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setPendingPluginInstallAction('github');
+                              router.push('/home/plugins');
+                            }}
+                          >
+                            <Github className="size-4" />
+                            {t('plugins.installFromGithub')}
+                          </DropdownMenuItem>
+                        </DropdownMenuContent>
+                      </DropdownMenu>
+                    ) : (
+                      <button
+                        type="button"
+                        className="p-1 rounded-sm text-sidebar-foreground/70 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground opacity-0 group-hover/category-header:opacity-100 transition-all"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          router.push(`${routePrefix}?id=new`);
+                        }}
+                      >
+                        <Plus className="size-3.5" />
+                      </button>
+                    ))}
+                  <CollapsibleTrigger asChild>
+                    <button
+                      type="button"
+                      className="p-1 rounded-sm hover:bg-sidebar-accent"
+                      onClick={(e) => e.stopPropagation()}
+                    >
+                      <ChevronRight className="size-4 transition-transform duration-200 group-data-[state=open]/collapsible:rotate-90" />
+                    </button>
+                  </CollapsibleTrigger>
+                </div>
               </SidebarMenuButton>
               <CollapsibleContent>
-                <SidebarMenuSub>
-                  {(() => {
-                    const sortedItems = sortByRecent(items);
-                    const isExpanded = expandedLists[config.id] ?? false;
-                    const visibleItems =
-                      sortedItems.length > MAX_VISIBLE_ITEMS && !isExpanded
-                        ? sortedItems.slice(0, MAX_VISIBLE_ITEMS)
-                        : sortedItems;
-                    const hiddenCount = sortedItems.length - MAX_VISIBLE_ITEMS;
-
-                    return (
-                      <>
-                        {visibleItems.map((item) => {
-                          // Plugins navigate to the list page; others use ?id= query param
-                          const itemRoute = hasDetailPages
-                            ? `${routePrefix}?id=${encodeURIComponent(item.id)}`
-                            : routePrefix;
-                          const isItemActive =
-                            hasDetailPages &&
-                            pathname === routePrefix &&
-                            searchParams.get('id') === item.id;
-                          return (
-                            <SidebarMenuSubItem
-                              key={item.id}
-                              className={
-                                isPlugin ? 'group/plugin-item relative' : ''
-                              }
-                            >
-                              <SidebarMenuSubButton
-                                asChild
-                                isActive={isItemActive}
-                              >
-                                <a
-                                  href={itemRoute}
-                                  className={
-                                    isPlugin && !item.debug ? 'pr-6' : ''
-                                  }
-                                  onClick={(e) => {
-                                    e.preventDefault();
-                                    router.push(itemRoute);
-                                  }}
-                                >
-                                  {item.emoji ? (
-                                    <span className="text-sm shrink-0">
-                                      {item.emoji}
-                                    </span>
-                                  ) : item.iconURL ? (
-                                    <img
-                                      src={item.iconURL}
-                                      alt=""
-                                      className="size-4 rounded shrink-0"
-                                    />
-                                  ) : null}
-                                  <span className="truncate">{item.name}</span>
-                                  {item.debug && (
-                                    <Bug className="size-3.5 shrink-0 text-orange-400" />
-                                  )}
-                                </a>
-                              </SidebarMenuSubButton>
-                              {/* Plugin context menu - shown on hover (not for debug plugins) */}
-                              {isPlugin && !item.debug && (
-                                <PluginItemMenu
-                                  item={item}
-                                  onUpdate={() => handlePluginUpdate(item)}
-                                  onDelete={() => handlePluginDelete(item)}
-                                />
-                              )}
-                            </SidebarMenuSubItem>
-                          );
-                        })}
-                        {/* Show more / less toggle when items exceed limit */}
-                        {sortedItems.length > MAX_VISIBLE_ITEMS && (
-                          <SidebarMenuSubItem>
-                            <SidebarMenuSubButton
-                              asChild
-                              className="text-muted-foreground"
-                            >
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  setExpandedLists((prev) => ({
-                                    ...prev,
-                                    [config.id]: !isExpanded,
-                                  }))
-                                }
-                              >
-                                <span className="text-xs">
-                                  {isExpanded
-                                    ? t('common.less')
-                                    : t('common.more', { count: hiddenCount })}
-                                </span>
-                              </button>
-                            </SidebarMenuSubButton>
-                          </SidebarMenuSubItem>
-                        )}
-                      </>
-                    );
-                  })()}
-                  {/* Create new entity entry (only for creatable categories) */}
-                  {canCreate && (
-                    <SidebarMenuSubItem>
-                      <SidebarMenuSubButton
-                        asChild
-                        isActive={
-                          pathname === routePrefix &&
-                          searchParams.get('id') === 'new'
-                        }
-                      >
-                        <a
-                          href={`${routePrefix}?id=new`}
-                          onClick={(e) => {
-                            e.preventDefault();
-                            router.push(`${routePrefix}?id=new`);
-                          }}
-                        >
-                          <Plus className="size-4" />
-                          <span>{t(CREATE_I18N_KEYS[config.id] ?? '')}</span>
-                        </a>
-                      </SidebarMenuSubButton>
-                    </SidebarMenuSubItem>
-                  )}
-                </SidebarMenuSub>
+                <SidebarMenuSub>{renderEntityList(false)}</SidebarMenuSub>
               </CollapsibleContent>
             </SidebarMenuItem>
           </Collapsible>
@@ -758,7 +1063,8 @@ export default function HomeSidebar({
   const [versionDialogOpen, setVersionDialogOpen] = useState(false);
   const [modelsDialogOpen, setModelsDialogOpen] = useState(false);
   const [userEmail, setUserEmail] = useState<string>('');
-
+  const [starCount, setStarCount] = useState<number | null>(null);
+  const [userMenuOpen, setUserMenuOpen] = useState(false);
   function handleModelsDialogChange(open: boolean) {
     setModelsDialogOpen(open);
     if (open) {
@@ -829,6 +1135,15 @@ export default function HomeSidebar({
       .catch((error) => {
         console.error('Failed to fetch releases:', error);
       });
+
+    getCloudServiceClientSync()
+      .getGitHubRepoInfo()
+      .then((info) => {
+        if (info?.repo?.stargazers_count != null) {
+          setStarCount(info.repo.stargazers_count);
+        }
+      })
+      .catch(() => {});
   }, []);
 
   // Update selected state + notify parent without navigating
@@ -866,8 +1181,11 @@ export default function HomeSidebar({
       // Route already matches — just select without navigating (preserves ?id= query params)
       selectChild(matchedChild);
     } else {
-      // No match — redirect to default route
-      handleChildClick(sidebarConfigList[0]);
+      // No match — redirect to the first route under /home
+      const defaultChild =
+        sidebarConfigList.find((c) => c.route.startsWith('/home')) ??
+        sidebarConfigList[0];
+      handleChildClick(defaultChild);
     }
   }
 
@@ -934,6 +1252,28 @@ export default function HomeSidebar({
 
         {/* Navigation items grouped by section */}
         <SidebarContent>
+          {/* Standalone items (e.g. Quick Start) — rendered before section groups */}
+          {sidebarConfigList
+            .filter((c) => c.section === 'standalone')
+            .map((config) => (
+              <SidebarGroup key={config.id}>
+                <SidebarGroupContent>
+                  <SidebarMenu>
+                    <SidebarMenuItem>
+                      <SidebarMenuButton
+                        isActive={selectedChild?.id === config.id}
+                        onClick={() => handleChildClick(config)}
+                        tooltip={config.name}
+                      >
+                        {config.icon}
+                        <span>{config.name}</span>
+                      </SidebarMenuButton>
+                    </SidebarMenuItem>
+                  </SidebarMenu>
+                </SidebarGroupContent>
+              </SidebarGroup>
+            ))}
+
           <SidebarGroup>
             <SidebarGroupLabel>{t('sidebar.home')}</SidebarGroupLabel>
             <SidebarGroupContent>
@@ -966,6 +1306,19 @@ export default function HomeSidebar({
 
         {/* Footer */}
         <SidebarFooter>
+          {/* API Integration entry */}
+          <SidebarMenu>
+            <SidebarMenuItem>
+              <SidebarMenuButton
+                onClick={() => setApiKeyDialogOpen(true)}
+                tooltip={t('common.apiIntegration')}
+              >
+                <KeyRound className="size-4" />
+                <span>{t('common.apiIntegration')}</span>
+              </SidebarMenuButton>
+            </SidebarMenuItem>
+          </SidebarMenu>
+
           {/* Models entry */}
           <SidebarMenu>
             <SidebarMenuItem>
@@ -989,7 +1342,7 @@ export default function HomeSidebar({
           {/* User menu using sidebar-07 nav-user DropdownMenu pattern */}
           <SidebarMenu>
             <SidebarMenuItem>
-              <DropdownMenu>
+              <DropdownMenu open={userMenuOpen} onOpenChange={setUserMenuOpen}>
                 <DropdownMenuTrigger asChild>
                   <SidebarMenuButton
                     size="lg"
@@ -1070,10 +1423,6 @@ export default function HomeSidebar({
                       <Settings />
                       {t('account.settings')}
                     </DropdownMenuItem>
-                    <DropdownMenuItem onClick={() => setApiKeyDialogOpen(true)}>
-                      <KeyRound />
-                      {t('common.apiIntegration')}
-                    </DropdownMenuItem>
                   </DropdownMenuGroup>
                   <DropdownMenuSeparator />
 
@@ -1109,6 +1458,29 @@ export default function HomeSidebar({
                     >
                       <Lightbulb />
                       {t('common.featureRequest')}
+                    </DropdownMenuItem>
+                    <DropdownMenuItem
+                      onClick={() => {
+                        window.open(
+                          'https://github.com/langbot-app/LangBot',
+                          '_blank',
+                        );
+                      }}
+                    >
+                      <Star
+                        className={cn(
+                          'text-yellow-500',
+                          userMenuOpen && 'animate-twinkle',
+                        )}
+                      />
+                      <span className="flex-1">{t('common.starOnGitHub')}</span>
+                      {starCount != null && (
+                        <Badge variant="secondary" className="ml-auto text-xs">
+                          {starCount >= 1000
+                            ? `${(starCount / 1000).toFixed(1)}k`
+                            : starCount}
+                        </Badge>
+                      )}
                     </DropdownMenuItem>
                   </DropdownMenuGroup>
                   <DropdownMenuSeparator />

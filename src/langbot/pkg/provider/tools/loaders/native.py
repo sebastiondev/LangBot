@@ -245,6 +245,7 @@ class NativeToolLoader(loader.ToolLoader):
                     'workdir': {
                         'type': 'string',
                         'description': 'Working directory for the command. Defaults to /workspace.',
+                        'description': 'Working directory for the command. Defaults to /workspace.',
                         'default': '/workspace',
                     },
                     'timeout_sec': {
@@ -325,6 +326,9 @@ class NativeToolLoader(loader.ToolLoader):
             human_desc='Edit a file in the workspace',
             description=(
                 'Perform an exact string replacement in a file under /workspace. '
+                'The old_string must appear exactly once in the file. Activated skill packages '
+                'can be edited through /workspace/.skills/<skill-name>/... . '
+                'For new skills, edit files under /workspace and then call import_skill_from_directory.'
                 'The old_string must appear exactly once in the file. Activated skill packages '
                 'can be edited through /workspace/.skills/<skill-name>/... . '
                 'For new skills, edit files under /workspace and then call import_skill_from_directory.'

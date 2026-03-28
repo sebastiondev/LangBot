@@ -15,9 +15,14 @@ import { isNewerVersion } from '@/app/utils/versionCompare';
 export interface SidebarEntityItem {
   id: string;
   name: string;
+  description?: string;
   emoji?: string;
   iconURL?: string;
   updatedAt?: string; // ISO timestamp for sorting by most recently edited
+  // Bot-specific fields
+  enabled?: boolean;
+  // MCP-specific fields
+  runtimeStatus?: 'connecting' | 'connected' | 'error';
   // Plugin-specific fields
   installSource?: string;
   installInfo?: Record<string, unknown>;
@@ -25,20 +30,28 @@ export interface SidebarEntityItem {
   debug?: boolean;
 }
 
+// Install action types that can be triggered from sidebar
+export type PluginInstallAction = 'local' | 'github' | null;
+
 // Entity lists and refresh functions exposed via context
 export interface SidebarDataContextValue {
   bots: SidebarEntityItem[];
   pipelines: SidebarEntityItem[];
   knowledgeBases: SidebarEntityItem[];
   plugins: SidebarEntityItem[];
+  mcpServers: SidebarEntityItem[];
   refreshBots: () => Promise<void>;
   refreshPipelines: () => Promise<void>;
   refreshKnowledgeBases: () => Promise<void>;
   refreshPlugins: () => Promise<void>;
+  refreshMCPServers: () => Promise<void>;
   refreshAll: () => Promise<void>;
   // Breadcrumb: entity name shown when viewing a detail page
   detailEntityName: string | null;
   setDetailEntityName: (name: string | null) => void;
+  // Pending plugin install action triggered from sidebar
+  pendingPluginInstallAction: PluginInstallAction;
+  setPendingPluginInstallAction: (action: PluginInstallAction) => void;
 }
 
 const SidebarDataContext = createContext<SidebarDataContextValue | null>(null);
@@ -52,7 +65,10 @@ export function SidebarDataProvider({
   const [pipelines, setPipelines] = useState<SidebarEntityItem[]>([]);
   const [knowledgeBases, setKnowledgeBases] = useState<SidebarEntityItem[]>([]);
   const [plugins, setPlugins] = useState<SidebarEntityItem[]>([]);
+  const [mcpServers, setMCPServers] = useState<SidebarEntityItem[]>([]);
   const [detailEntityName, setDetailEntityName] = useState<string | null>(null);
+  const [pendingPluginInstallAction, setPendingPluginInstallAction] =
+    useState<PluginInstallAction>(null);
 
   const refreshBots = useCallback(async () => {
     try {
@@ -61,8 +77,10 @@ export function SidebarDataProvider({
         resp.bots.map((bot) => ({
           id: bot.uuid || '',
           name: bot.name,
+          description: bot.description,
           iconURL: httpClient.getAdapterIconURL(bot.adapter),
           updatedAt: bot.updated_at,
+          enabled: bot.enable ?? true,
         })),
       );
     } catch (error) {
@@ -77,6 +95,7 @@ export function SidebarDataProvider({
         resp.pipelines.map((p) => ({
           id: p.uuid || '',
           name: p.name,
+          description: p.description,
           emoji: p.emoji,
           updatedAt: p.updated_at,
         })),
@@ -93,6 +112,7 @@ export function SidebarDataProvider({
         resp.bases.map((kb) => ({
           id: kb.uuid || '',
           name: kb.name,
+          description: kb.description,
           emoji: kb.emoji,
           updatedAt: kb.updated_at,
         })),
@@ -151,14 +171,37 @@ export function SidebarDataProvider({
     }
   }, []);
 
+  const refreshMCPServers = useCallback(async () => {
+    try {
+      const resp = await httpClient.getMCPServers();
+      setMCPServers(
+        resp.servers.map((server) => ({
+          id: server.name,
+          name: server.name,
+          enabled: server.enable,
+          runtimeStatus: server.runtime_info?.status,
+        })),
+      );
+    } catch (error) {
+      console.error('Failed to fetch MCP servers for sidebar:', error);
+    }
+  }, []);
+
   const refreshAll = useCallback(async () => {
     await Promise.all([
       refreshBots(),
       refreshPipelines(),
       refreshKnowledgeBases(),
       refreshPlugins(),
+      refreshMCPServers(),
     ]);
-  }, [refreshBots, refreshPipelines, refreshKnowledgeBases, refreshPlugins]);
+  }, [
+    refreshBots,
+    refreshPipelines,
+    refreshKnowledgeBases,
+    refreshPlugins,
+    refreshMCPServers,
+  ]);
 
   // Fetch all entity lists on mount
   useEffect(() => {
@@ -172,13 +215,17 @@ export function SidebarDataProvider({
         pipelines,
         knowledgeBases,
         plugins,
+        mcpServers,
         refreshBots,
         refreshPipelines,
         refreshKnowledgeBases,
         refreshPlugins,
+        refreshMCPServers,
         refreshAll,
         detailEntityName,
         setDetailEntityName,
+        pendingPluginInstallAction,
+        setPendingPluginInstallAction,
       }}
     >
       {children}
